@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Плейър</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/mpegts.js/1.7.3/mpegts.js';document.head.append(s)"></script>
+<style>
+:root{--bg:#10131a;--panel:#171b24;--line:#272d3b;--tx:#e9ecf3;--mu:#8e97ad;--ac:#5b9bff;--fav:#ffc247;--bad:#ff6b6b}
+@media(prefers-color-scheme:light){:root{--bg:#f3f4f8;--panel:#fff;--line:#dde1ea;--tx:#1a1f2b;--mu:#667089;--ac:#2563eb;--fav:#d98a00;--bad:#d33}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,"Segoe UI",sans-serif;display:grid;grid-template-columns:360px 1fr}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ac)}
+button.primary{background:var(--ac);border-color:var(--ac);color:#fff}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;height:100vh}
+.top{padding:12px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:6px}
+.tabs button{flex:1}
+.tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+#list{overflow:auto;flex:1}
+.ch{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer;height:55px;box-sizing:border-box}
+.ch:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}
+.ch.on{background:color-mix(in srgb,var(--ac) 18%,transparent)}
+.ch img,.ph{width:38px;height:38px;object-fit:contain;border-radius:5px;background:var(--bg);flex:none}
+.ph{display:grid;place-items:center;color:var(--mu);font-size:12px}
+.ch .t{flex:1;min-width:0}
+.ch .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch .g{color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{border:0;background:none;padding:4px 6px;color:var(--mu);font-size:16px}
+.ic.fav.on{color:var(--fav)}
+.ic.del:hover{color:var(--bad)}
+main{display:flex;flex-direction:column;min-width:0;height:100vh;overflow:auto}
+#stage{background:#000}
+#vw{position:relative;width:min(100%,calc(68vh*16/9));aspect-ratio:16/9;margin:0 auto;background:#000}
+#v{width:100%;height:100%;display:block;background:#000;object-fit:contain}
+#v.fit-fill{object-fit:fill}
+#v.fit-cover{object-fit:cover}
+#radioArt{position:absolute;inset:0 0 56px 0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(135deg,#1c2541,#0b132b);color:#fff;pointer-events:none;text-align:center;padding:12px}
+#vw.radio #radioArt{display:flex}
+#raImg{width:min(30%,150px);aspect-ratio:1;object-fit:contain;border-radius:16px;background:#ffffff14;padding:8px}
+#raName{font-size:clamp(18px,3vw,30px);font-weight:700}
+#raNow{font-size:clamp(14px,2vw,20px);color:#9fd3ff;min-height:1.3em}
+#raMeta{font-size:13px;color:#9aa6c2}
+#info{padding:16px 20px}
+#info h2{margin:0 0 4px;font-size:20px}
+#info dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:10px 0 0;font-size:13px}
+#info dt{color:var(--mu)}
+#info dd{margin:0;word-break:break-all}
+.empty{color:var(--mu);padding:24px;text-align:center}
+dialog{max-height:90vh;overflow:auto;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:10px;width:min(520px,92vw);padding:18px}
+dialog::backdrop{background:#0008}
+dialog h3{margin:0 0 12px}
+dialog label{display:block;margin:10px 0 4px;color:var(--mu);font-size:13px}
+.pl{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pl span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#msg{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside,main{height:auto}#list{max-height:45vh}}
+.epg{margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.bar{height:4px;background:var(--line);border-radius:2px;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ac);border-radius:2px}
+.nx{display:flex;gap:10px;color:var(--mu);font-size:13px;padding:2px 0}
+.nx b{font-weight:400;color:var(--tx)}
+.bad{color:var(--bad);font-weight:800;font-size:20px;line-height:1;padding:0 4px;cursor:help}
+.ch.sel{outline:2px solid var(--ac);outline-offset:-2px}
+#osd{position:fixed;right:24px;top:100px;background:#000c;color:#fff;padding:8px 14px;border-radius:8px;font-size:16px;z-index:50;pointer-events:none;opacity:0;transition:opacity .2s}
+#osd.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="osd"></div>
+<aside>
+  <div class="top">
+    <div class="row tabs"><button id="tAll" class="on">Всички</button><button id="tFav">★ Любими</button><button id="tRadio">📻 Радио</button></div>
+    <input id="q" type="search" placeholder="Търси канал…">
+    <select id="grp"></select>
+    <div id="cnt" style="color:var(--mu);font-size:12px"></div>
+    <label style="font-size:12px;color:var(--mu);display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="hideBad" style="width:auto"> Скрий неработещите <b id="badCnt" style="color:var(--bad)"></b></label>
+    <div class="row"><button id="bPl" style="flex:1">Плейлисти</button><button id="bCh" style="flex:1">+ Канал</button><button id="bSh" style="flex:1">Споделяне</button></div>
+    <div class="row"><button id="bBad" style="flex:1">Неработещи <b id="badBtnCnt" style="color:var(--bad)"></b></button><button id="bFavOrd" style="flex:1">↕ Ред</button><button id="bRad" style="flex:1">📻 Намери</button></div>
+  </div>
+  <div id="list"></div>
+</aside>
+<main>
+  <div id="stage"><div id="vw"><video id="v" controls autoplay playsinline></video><div id="radioArt"><img id="raImg" alt=""><div id="raName"></div><div id="raNow"></div><div id="raMeta"></div></div></div></div>
+  <div id="info"><div class="empty">Избери канал от списъка. Ако още нямаш канали, добави M3U плейлист.</div></div>
+</main>
+
+<dialog id="dPl">
+  <h3>Плейлисти</h3>
+  <div id="plList"></div>
+  <pre id="epgSt" style="white-space:pre-wrap;word-break:break-all;font:inherit;font-size:12px;color:var(--mu);margin:8px 0"></pre>
+  <label>Канали в 4:3 (за голям телевизор)</label>
+  <select id="fix43Sel"><option value="">Както са (черни ленти отстрани)</option><option value="fill">Разтегни до 16:9</option><option value="cover">Увеличи (изрязва горе и долу)</option></select>
+  <label>Подредба на каналите (в списъка и в споделените плейлисти)</label>
+  <select id="sortSel"><option value="orig">Както са в списъците (редът на списъците се сменя със ▲▼)</option><option value="name">По азбучен ред</option></select>
+  <h4 style="margin:14px 0 6px">Каталог — списъци, които се обновяват сами</h4>
+  <div class="row"><select id="catSel"></select><button id="catAdd" class="primary" style="white-space:nowrap">Абонирай</button></div>
+  <div id="autoInfo" style="font-size:12px;color:var(--mu);margin:6px 0"></div>
+  <div class="row"><button id="autoRun">Обнови всички сега</button><button id="rmReset">Върни премахнатите канали</button></div>
+  <div id="healthInfo" style="font-size:12px;color:var(--mu);margin:8px 0"></div>
+  <div class="row"><button id="healthRun">Провери каналите сега</button></div>
+  <h4 style="margin:14px 0 0">Добави свой списък</h4>
+  <label>Име (по желание)</label><input id="plName">
+  <label>Адрес на M3U (URL)</label><input id="plUrl" placeholder="https://…/playlist.m3u">
+  <label>EPG – XMLTV адрес (по желание; иначе се взема от плейлиста)</label><input id="plEpg" placeholder="https://…/epg.xml.gz">
+  <label>или качи един или няколко M3U файла</label><input id="plFile" type="file" accept=".m3u,.m3u8,.txt" multiple>
+  <div id="msg"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="epgRef">Обнови EPG</button><button id="plClose">Затвори</button><button id="plAdd" class="primary">Добави плейлист</button></div>
+</dialog>
+
+<dialog id="dRad" style="width:min(720px,95vw)">
+  <h3>Онлайн радиа</h3>
+  <div class="row" style="flex-wrap:wrap"><input id="rdQ" placeholder="Име на радио (по желание)" style="flex:2;min-width:180px"><select id="rdCc" style="flex:1;min-width:140px"></select><select id="rdTag" style="flex:1;min-width:120px"></select><button id="rdGo" class="primary">Търси</button></div>
+  <div id="rdInfo" style="font-size:12px;color:var(--mu);margin:8px 0"></div>
+  <div id="rdList" style="max-height:48vh;overflow:auto"></div>
+  <div class="row" style="margin-top:10px;justify-content:space-between"><button id="rdTop">Добави всички от резултатите</button><button id="rdClose">Затвори</button></div>
+</dialog>
+
+<dialog id="dBad" style="width:min(760px,95vw)">
+  <h3>Неработещи канали</h3>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--tx)"><input type="checkbox" id="sOn" style="width:auto"> Автоматично обхождане на всички канали във фонов режим</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--tx)"><input type="checkbox" id="sDeep" style="width:auto"> Задълбочена проверка (при HLS се теглят и сегментите — по-точно, но по-бавно)</label>
+  <div class="row" style="align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--mu)">паралелно <input id="sConc" type="number" min="1" max="32" style="width:64px"> препроверка на (дни) <input id="sDays" type="number" min="1" max="90" style="width:64px"> авто-премахване след (неуспешни проверки, 0 = не) <input id="sRem" type="number" min="0" max="20" style="width:64px"> <button id="sSave" class="primary">Запази</button></div>
+  <div id="badHealth" style="font-size:12px;color:var(--mu);margin:10px 0"></div>
+  <div class="row" style="flex-wrap:wrap"><button id="bdAll">Провери всички канали сега</button><button id="bdRe">Провери неработещите отново</button><button id="bdClr">Маркирай всички като работещи</button><button id="bdRm" style="color:var(--bad)">Премахни всички неработещи</button></div>
+  <input id="badQ" placeholder="Търси сред неработещите…" style="margin-top:10px">
+  <div id="badList" style="max-height:40vh;overflow:auto;margin-top:6px"></div>
+  <button id="badMore" style="display:none;margin-top:6px">Покажи още</button>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="bdClose">Затвори</button></div>
+</dialog>
+
+<dialog id="dFav">
+  <h3>Любими — подредба</h3>
+  <div style="font-size:12px;color:var(--mu);margin-bottom:8px">Влачи редовете или ползвай бутоните. Споделеният списък „Любими“ (за VLC/Kodi) следва същия ред.</div>
+  <div id="favList" style="max-height:60vh;overflow:auto"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="fvClose">Затвори</button></div>
+</dialog>
+
+<dialog id="dSh">
+  <h3>Споделяне към други устройства</h3>
+  <div id="shBody"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="shClose">Затвори</button></div>
+</dialog>
+
+<dialog id="dCh">
+  <h3>Добави канал</h3>
+  <label>Име</label><input id="cName">
+  <label>Адрес на потока</label><input id="cUrl" placeholder="https://…/stream.m3u8">
+  <label>Лого (URL, по желание)</label><input id="cLogo">
+  <label>Група (по желание)</label><input id="cGroup">
+  <div id="msg2" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:8px"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="cClose">Отказ</button><button id="cAdd" class="primary">Добави канал</button></div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const S = { channels: [], playlists: [], tab: 'all', cur: null, hls: null };
+const api = async (p, o = {}) => {
+  const r = await fetch('/api/' + p, { headers: { 'content-type': 'application/json' }, ...o, body: o.body && JSON.stringify(o.body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Грешка ' + r.status);
+  return d;
+};
+const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids); return e; };
+
+async function load() { const d = await api('data'); S.channels = d.channels; S.playlists = d.playlists; S.favOrder = d.favOrder || []; S.cfg = d.settings || {}; favIdxRebuild(); render(); }
+
+// Безкраен списък: рисуват се само видимите редове (всички канали се прелистват със скрол)
+const ROW = 55;
+async function toggleFav(c) { const v = !c.favorite; await api('channels/' + c.id, { method: 'PATCH', body: { favorite: v } }); S.channels.forEach(x => { if (x.url === c.url) x.favorite = v; }); S.favOrder = S.favOrder || []; const fk = S.favOrder.indexOf(c.url); if (v && fk < 0) S.favOrder.push(c.url); if (!v && fk >= 0) S.favOrder.splice(fk, 1); favIdxRebuild(); render(); return v; }
+async function removeCh(c) {
+  if (!confirm('Да премахна ли „' + c.name + '“?')) return false;
+  const i = (S.list || []).indexOf(c);
+  await api('channels/' + c.id, { method: 'DELETE' }); S.channels = S.channels.filter(x => x.url !== c.url); S.favOrder = (S.favOrder || []).filter(u => u !== c.url); favIdxRebuild(); if (S.cur && S.cur.url === c.url) S.cur = null;
+  S.sel = null; render(); const l = S.list || []; if (l.length) setSel(l[Math.min(Math.max(i, 0), l.length - 1)]); return true;
+}
+function setSel(c) {
+  if (!c) return; S.sel = c;
+  const list = S.list || [], i = list.indexOf(c), box = $('#list');
+  if (i >= 0) { const top = i * ROW; if (top < box.scrollTop) box.scrollTop = top; else if (top + ROW > box.scrollTop + box.clientHeight) box.scrollTop = top + ROW - box.clientHeight; }
+  S.rows = new Map(); drawRows();
+}
+function move(d, wrap = true) {
+  const list = S.list || []; if (!list.length) return;
+  let i = S.sel ? list.indexOf(S.sel) : (S.cur ? list.indexOf(S.cur) : -1);
+  i = i < 0 ? 0 : wrap ? (i + d + list.length) % list.length : Math.max(0, Math.min(list.length - 1, i + d));
+  setSel(list[i]); clearTimeout(S.zt); S.zt = setTimeout(() => play(list[i]), 450);   // пуска се, когато спреш да превключваш
+}
+function rowEl(c) {
+  const logo = c.logo ? el('img', { src: c.logo, loading: 'lazy', onerror() { this.replaceWith(el('div', { className: 'ph', textContent: c.name.slice(0, 2) })); } }) : el('div', { className: 'ph', textContent: c.name.slice(0, 2) });
+  const fav = el('button', { className: 'ic fav' + (c.favorite ? ' on' : ''), textContent: c.favorite ? '★' : '☆', title: 'Любим (Insert)', onclick: e => { e.stopPropagation(); toggleFav(c); } });
+  const del = el('button', { className: 'ic del', textContent: '✕', title: 'Премахни канала (Del)', onclick: e => { e.stopPropagation(); removeCh(c); } });
+  return el('div', { className: 'ch' + (S.cur === c ? ' on' : '') + (S.sel === c ? ' sel' : ''), onclick: () => { S.sel = c; clearTimeout(S.zt); play(c); } }, logo, el('div', { className: 't' }, el('div', { className: 'n', textContent: c.name }), el('div', { className: 'g', textContent: c.group })), ...(c.bad ? [el('span', { className: 'bad', textContent: '!', title: 'Не работи: ' + c.bad })] : []), fav, del);
+}
+function drawRows() {
+  const box = $('#list'), list = S.list || []; if (!S.inner || !list.length) return;
+  const top = box.scrollTop, h = box.clientHeight || 600;
+  const start = Math.max(0, Math.floor(top / ROW) - 10), end = Math.min(list.length, Math.ceil((top + h) / ROW) + 10);
+  const keep = new Map(), rows = [];
+  for (let i = start; i < end; i++) {
+    const c = list[i]; let r = S.rows.get(c.id) || rowEl(c);
+    r.style.cssText = 'position:absolute;left:0;right:0;top:' + i * ROW + 'px'; keep.set(c.id, r); rows.push(r);
+  }
+  S.rows = keep; S.inner.replaceChildren(...rows);
+}
+function render(reset) {
+  const sel = $('#grp'), old = sel.value;
+  const groups = [...new Set(S.channels.map(c => c.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  sel.replaceChildren(el('option', { value: '', textContent: 'Всички групи' }), ...groups.map(g => el('option', { value: g, textContent: g })));
+  sel.value = groups.includes(old) ? old : '';
+
+  const q = $('#q').value.toLowerCase(), g = sel.value;
+  const seenU = new Set(), uniq = new Set(S.channels.map(c => c.url)).size;
+  const list = S.channels.filter(c => (S.tab === 'all' ? !c.radio : S.tab === 'radio' ? c.radio : c.favorite) && (!g || c.group === g) && (!q || c.name.toLowerCase().includes(q))).filter(c => !(S.hideBad && c.bad)).filter(c => !seenU.has(c.url) && seenU.add(c.url));
+  const nbad = new Set(S.channels.filter(c => c.bad).map(c => c.url)).size; $('#badCnt').textContent = nbad ? '(' + nbad + ')' : ''; $('#badBtnCnt').textContent = nbad ? '(' + nbad + ')' : '';
+  if (S.tab === 'fav') list.sort((a, b) => ((S.favIdx || new Map()).get(a.url) ?? 1e9) - ((S.favIdx || new Map()).get(b.url) ?? 1e9));
+  const box = $('#list');
+  if (!S.inner) {
+    S.inner = el('div', { style: 'position:relative' }); S.rows = new Map(); box.replaceChildren(S.inner);
+    box.addEventListener('scroll', () => { if (!S.raf) S.raf = requestAnimationFrame(() => { S.raf = 0; drawRows(); }); });
+    window.addEventListener('resize', drawRows);
+  }
+  S.list = list; S.rows = new Map();
+  $('#cnt').textContent = list.length + (list.length === uniq ? '' : ' от ' + uniq) + ' канала';
+  if (reset === true || (reset && reset.type)) box.scrollTop = 0;
+  if (!list.length) { S.inner.style.height = 'auto'; S.inner.replaceChildren(el('div', { className: 'empty', textContent: S.tab === 'fav' ? 'Още няма любими. Натисни ★ до канал.' : S.tab === 'radio' ? 'Още няма радиа. Натисни „📻 Намери“ и добави.' : 'Няма канали. Добави плейлист или канал.' })); return; }
+  S.inner.style.height = list.length * ROW + 'px'; drawRows();
+}
+
+try { S.hideBad = localStorage.getItem('hideBad') !== '0'; } catch (e) { S.hideBad = true; }
+const favIdxRebuild = () => { S.favIdx = new Map((S.favOrder || []).map((u, i) => [u, i])); };
+function markBad(c, why) {
+  const v = String(why || '').slice(0, 120); if ((c.bad || '') === v) return;
+  S.channels.forEach(x => { if (x.url === c.url) { x.bad = v; x.badSrc = v ? 'play' : ''; } });
+  api('channels/' + c.id, { method: 'PATCH', body: { bad: v } }).catch(() => {}); render();
+}
+const setStatus = t => { const e = $('#st'); if (e) e.textContent = t; };
+function play(c, tx = !!c.transcode, auto = false) {
+  S.cur = c; render();
+  const tok = S.tok = (S.tok || 0) + 1;
+  const rows = [['Група', c.group], ['TVG ID', c.tvgId], ['Адрес', c.url], ['User-Agent', c.ua], ...Object.entries(c.attrs || {}).filter(([k]) => !['tvg-id', 'group-title'].includes(k)).map(([k, v]) => [k, v])].filter(r => r[1]);
+  const tech = el('details', { style: 'margin-top:18px;color:var(--mu);font-size:13px' },
+    el('summary', { textContent: 'Диагностика и техническа информация', style: 'cursor:pointer' }),
+    el('div', { style: 'margin:8px 0' },
+      el('button', { textContent: 'Провери потока', onclick: () => diag(c) }),
+      el('button', { id: 'txBtn', textContent: tx ? 'Транскодиране: включено — изключи' : 'Транскодиране: автоматично — включи принудително', style: 'margin-left:6px', onclick: async () => { c.transcode = !tx; await api('channels/' + c.id, { method: 'PATCH', body: { transcode: !tx } }); play(c, !tx); } })),
+    el('pre', { id: 'diag', style: 'margin:6px 0;white-space:pre-wrap;font:inherit;font-size:13px' }),
+    el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
+  $('#info').replaceChildren(el('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, el('h2', { textContent: c.name, style: 'margin:0' }), ...(c.radio ? [] : [el('button', { id: 'fitBtn', textContent: 'Формат', title: 'Формат на картата (клавиш A)', onclick: cycleFit })])), el('div', { id: 'st', style: 'color:var(--mu);font-size:13px;margin:4px 0' }), el('div', { id: 'err', style: 'color:var(--bad)' }), ...(c.radio ? [] : [el('div', { id: 'epg', className: 'epg', style: 'color:var(--mu)', textContent: 'Зареждам програмата…' })]), tech);
+  if (!c.radio) loadEpgPanel(c);
+  radioUi(c); applyFit(c.aspect || ''); autoFit();
+  start(c, tx, auto, tok);
+}
+async function start(c, tx, auto, tok) {
+  const my = S.sg = (S.sg || 0) + 1, live = () => S.tok === tok && S.sg === my;   // само последният опит е „жив“
+  { const tb = $('#txBtn'); if (tb) tb.textContent = tx ? 'Транскодиране: включено — изключи' : 'Транскодиране: автоматично — включи принудително'; }
+  const v = $('#v'), q = '?url=' + encodeURIComponent(c.url) + (c.ua ? '&ua=' + encodeURIComponent(c.ua) : '');
+  const url = (tx ? '/api/transcode' : '/api/proxy') + q;
+  if (S.hls) { S.hls.destroy(); S.hls = null; }
+  if (S.mp) { S.mp.destroy(); S.mp = null; }
+  clearTimeout(S.vt); v.removeAttribute('src'); v.onerror = null; v.onplaying = null;
+  // при проблем с кодека автоматично опитва със сървърно транскодиране
+  const fail = msg => { if (!live()) return; if (!tx && !auto) { S.reason = 'Браузърът не пусна потока директно — превключвам към транскодиране…'; start(c, true, true, tok); return; } setStatus(''); showErr(msg); markBad(c, msg); };
+  if (auto) { setStatus(S.reason || 'Браузърът не поддържа кодека — автоматично превключване към транскодиране…'); S.reason = ''; }
+  else if (tx) setStatus('Свързване… първата картина идва след няколко секунди.');
+  let kind = 'ts';
+  if (!tx) {
+    if (/\.m3u8?(\?|$)/i.test(c.url)) kind = 'hls';
+    else if (/\.mpd(\?|$)/i.test(c.url)) kind = 'dash';
+    else if (/\.(mp4|webm|mkv|ogg)(\?|$)/i.test(c.url)) kind = 'file';
+    else if (c.radio) kind = 'file';
+    else {
+      setStatus('Свързване…');
+      try { const d = await api('kind' + q); if (!live()) return; kind = d.kind; if (kind === 'error') { setStatus(''); markBad(c, 'HTTP ' + d.status); return showErr('Сървърът на канала върна HTTP ' + d.status + '.'); } if (d.tx) { S.reason = 'Кодек: ' + (d.v || '—') + ' / ' + (d.a || '—') + ' → преобразувам потока за браузъра…'; return start(c, true, true, tok); } } catch (e) { kind = 'ts'; }
+      if (!live()) return; setStatus('');
+    }
+    if (kind === 'dash') { S.reason = 'DASH поток — преобразувам го през ffmpeg…'; return start(c, true, true, tok); }
+  }
+  v.onplaying = () => {
+    if (!live()) return; setStatus(''); if (c.bad) markBad(c, '');
+    if (tx && auto && !c.transcode) { c.transcode = true; api('channels/' + c.id, { method: 'PATCH', body: { transcode: true } }).catch(() => {}); }
+    clearTimeout(S.vt);
+    if (!tx) S.vt = setTimeout(() => { if (!live() || v.paused) return; if (!c.radio && v.videoWidth === 0) fail('Няма видео — неподдържан видео кодек.'); else if (v.webkitAudioDecodedByteCount === 0) fail('Няма звук — неподдържан аудио кодек.'); }, 6000);
+  };
+  if (kind === 'hls' && !tx && window.Hls && Hls.isSupported()) {
+    S.hls = new Hls(); S.hls.loadSource(url); S.hls.attachMedia(v);
+    S.hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail('Потокът не може да се възпроизведе (' + d.type + ').'); });
+  } else if (kind === 'file' || kind === 'hls') {
+    v.src = url; v.onerror = () => fail('Браузърът не може да възпроизведе този формат.');
+  } else if (tx) {
+    // транскодираният поток е фрагментиран MP4 — пуска се с вградения плейър
+    const txFail = async why => {
+      if (!live()) return; let m = why;
+      try { const d = await api('ffmsg?url=' + encodeURIComponent(c.url)); if (d.err) m += ' ffmpeg: ' + d.err.split('\n').slice(-2).join(' '); else if (d.ok === false) m += ' ffmpeg не върна данни (код ' + d.code + ').'; } catch (e) {}
+      setStatus(''); showErr(m); markBad(c, why);
+    };
+    v.src = url; v.onerror = () => txFail('Грешка при транскодирания поток.');
+    S.vt = setTimeout(() => { if (live() && v.readyState < 2) txFail('Транскодираният поток не тръгна за 30 секунди.'); }, 30000);
+  } else if (window.mpegts && mpegts.isSupported()) {
+    S.mp = mpegts.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, liveBufferLatencyChasing: true });
+    S.mp.attachMediaElement(v); S.mp.load();
+    S.mp.on(mpegts.Events.ERROR, (t, d) => fail('Грешка при потока: ' + d + ' — натисни „Диагностика“.'));
+  } else { setStatus(''); return showErr('Не се зареди mpegts.js от CDN — провери връзката или блокиращи добавки.'); }
+  if (!tx) S.vt = setTimeout(() => { if (live() && v.readyState < 2) fail('Потокът не тръгна за 20 секунди.'); }, 20000);
+  v.play().catch(() => {});
+}
+function epgMapper(c, onDone) {
+  const inp = el('input', { placeholder: 'Потърси канала в EPG (напр. bTV Action, Нова)…' }), out = el('div', { style: 'margin-top:6px' }); let t;
+  inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+    const q = inp.value.trim(); if (q.length < 2) { out.replaceChildren(); return; }
+    let r = []; try { r = await api('epg/search?q=' + encodeURIComponent(q)); } catch (e) {}
+    out.replaceChildren(...(r.length ? r.map(x => el('button', { style: 'display:block;margin:2px 0;width:100%;text-align:left', textContent: x.name + '  ·  ' + x.id, onclick: async () => {
+      await api('channels/' + c.id, { method: 'PATCH', body: { epgId: x.id } }); c.epgId = x.id;
+      out.replaceChildren(el('div', { style: 'color:var(--mu)', textContent: 'Свързано. Зареждам програмата…' })); setTimeout(onDone, 5000);
+    } })) : [el('div', { style: 'color:var(--mu)', textContent: 'Няма такъв канал в EPG файла.' })]));
+  }, 250); };
+  return el('div', { style: 'margin-top:8px' }, inp, out);
+}
+async function loadEpgPanel(c) {
+  clearInterval(S.epgT);
+  const tm = t => new Date(t).toLocaleTimeString('bg', { hour: '2-digit', minute: '2-digit' });
+  let remap = false;
+  const draw = async () => {
+    const box = $('#epg'); if (!box || S.cur !== c) return;
+    let d; try { d = await api('epg?id=' + c.id); } catch { return; }
+    if (S.cur !== c) return;
+    const now = Date.now(), cur = d.list.find(x => x.s <= now && x.e > now), nxt = d.list.filter(x => x.s > now);
+    if (!cur && !nxt.length) {
+      const msg = !d.hasEpg ? 'Няма EPG източник. Добави XMLTV адрес от Плейлисти → EPG.' : d.busy ? 'Зареждам програмата… (първото зареждане може да отнеме минута)' : 'Не намирам програма за този канал. Свържи го ръчно:';
+      box.replaceChildren(el('div', { style: 'color:var(--mu)', textContent: msg }), ...(d.hasEpg && !d.busy ? [epgMapper(c, () => loadEpgPanel(c))] : [])); return;
+    }
+    const kids = [el('div', { style: 'font-weight:600;margin-bottom:6px', textContent: 'Програма' })];
+    if (cur) kids.push(el('div', { style: 'font-size:16px' }, el('b', { textContent: 'Сега ' }), tm(cur.s) + '–' + tm(cur.e) + '  ' + cur.t), el('div', { className: 'bar' }, el('i', { style: 'width:' + Math.min(100, (now - cur.s) / (cur.e - cur.s) * 100) + '%' })), ...(cur.d ? [el('div', { style: 'color:var(--mu);font-size:13px;margin-bottom:6px', textContent: cur.d })] : []));
+    kids.push(...nxt.slice(0, 10).map(x => el('div', { className: 'nx', title: x.d }, el('span', { style: 'min-width:92px', textContent: tm(x.s) + '–' + tm(x.e) }), el('b', { textContent: x.t }))));
+    kids.push(remap ? epgMapper(c, () => { remap = false; loadEpgPanel(c); }) : el('button', { style: 'margin-top:8px;font-size:12px;color:var(--mu)', textContent: 'Грешна програма?', onclick: () => { remap = true; draw(); } }));
+    box.replaceChildren(...kids);
+  };
+  draw(); S.epgT = setInterval(() => { if (!remap) draw(); }, 60000);
+}
+async function diag(c) {
+  const box = $('#diag'); box.textContent = 'Проверявам… (до 20 секунди)';
+  try {
+    const d = await api('probe?url=' + encodeURIComponent(c.url) + (c.ua ? '&ua=' + encodeURIComponent(c.ua) : ''));
+    const L = [d.fetchError ? 'Връзка: ' + d.fetchError : 'Връзка: HTTP ' + d.status + ' · ' + (d.type || 'без тип') + (d.sync ? ' · MPEG-TS' : '')];
+    const st = (d.probe && d.probe.streams) || [];
+    if (st.length) for (const s of st) L.push((s.codec_type === 'video' ? 'Видео: ' : s.codec_type === 'audio' ? 'Аудио: ' : s.codec_type + ': ') + s.codec_name + (s.width ? ' ' + s.width + '×' + s.height : ''));
+    else L.push('ffprobe: ' + ((d.probe && (d.probe.error || d.probe.note)) || 'няма потоци'));
+    box.textContent = L.join('\n');
+  } catch (e) { box.textContent = e.message; }
+}
+const showErr = t => { const e = $('#err'); if (e) e.textContent = t; };
+
+const setTab = t => { S.tab = t; ['All', 'Fav', 'Radio'].forEach(n => $('#t' + n).className = (n.toLowerCase() === t ? 'on' : '')); render(true); };
+$('#tAll').onclick = () => setTab('all'); $('#tFav').onclick = () => setTab('fav'); $('#tRadio').onclick = () => setTab('radio');
+$('#q').oninput = render;
+$('#hideBad').checked = !!S.hideBad;
+$('#hideBad').onchange = e => { e.target.blur(); S.hideBad = e.target.checked; try { localStorage.setItem('hideBad', S.hideBad ? '1' : '0'); } catch (e2) {} render(true); }; $('#grp').onchange = e => { render(e); e.target.blur(); };
+
+async function pollEpg() {
+  clearTimeout(S.pt); const box = $('#epgSt'); if (!box) return;
+  try {
+    const d = await api('epg/status'), L = [];
+    if (!d.urls.length) L.push('Няма зададени EPG адреси. Използвай бутона „EPG“ до плейлист или променливата EPG_URLS в docker-compose.yml.');
+    if (d.busy) L.push('Зареждане на EPG… (може да отнеме минута)');
+    for (const s of d.status) L.push((s.ok ? '✓ ' : '✗ ') + s.url + ' — ' + s.msg);
+    box.textContent = L.join('\n'); if (d.busy) S.pt = setTimeout(pollEpg, 3000);
+  } catch (e) {}
+}
+// Плейлисти
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'току-що' : m < 60 ? 'преди ' + m + ' мин' : m < 1440 ? 'преди ' + Math.round(m / 60) + ' ч' : 'преди ' + Math.round(m / 1440) + ' дни'; };
+function renderPl() {
+  $('#plList').replaceChildren(...S.playlists.map(p => {
+    const n = S.channels.filter(c => c.playlistId === p.id).length;
+    const info = !p.last ? '' : p.last.error ? 'Грешка при обновяване: ' + p.last.error : 'Обновен ' + ago(p.last.t) + ' · +' + p.last.added + ' нови / −' + p.last.removed + ' махнати';
+    return el('div', { className: 'pl', style: 'flex-wrap:wrap' },
+      el('span', { textContent: p.name + ' (' + n + ')', title: p.url }),
+      ...(p.url ? [el('label', { style: 'font-size:12px;color:var(--mu);white-space:nowrap;margin:0' }, el('input', { type: 'checkbox', checked: p.auto !== false, style: 'width:auto;margin-right:4px', onchange: async e => { p.auto = e.target.checked; await api('playlists/' + p.id, { method: 'PATCH', body: { auto: p.auto } }); } }), 'авто')] : []),
+      el('button', { textContent: '▲', title: 'По-нагоре', style: 'padding:6px 8px', onclick: async () => { await api('playlists/' + p.id + '/move', { method: 'POST', body: { dir: -1 } }); await load(); renderPl(); } }),
+      el('button', { textContent: '▼', title: 'По-надолу', style: 'padding:6px 8px', onclick: async () => { await api('playlists/' + p.id + '/move', { method: 'POST', body: { dir: 1 } }); await load(); renderPl(); } }),
+      el('button', { textContent: 'EPG', title: p.epg || 'без EPG', onclick: async () => { const v = prompt('XMLTV адрес за EPG:', p.epg || ''); if (v === null) return; await api('playlists/' + p.id, { method: 'PATCH', body: { epg: v } }); await load(); renderPl(); } }),
+      el('button', { textContent: 'Обнови', onclick: async () => { try { $('#msg').textContent = ''; await api('playlists/' + p.id + '/refresh', { method: 'POST' }); await load(); renderPl(); } catch (e) { $('#msg').textContent = e.message; } } }),
+      el('button', { textContent: 'Изтрий', onclick: async () => { if (!confirm('Да изтрия ли плейлиста и каналите му?')) return; await api('playlists/' + p.id, { method: 'DELETE' }); await load(); renderPl(); } }),
+      ...(info ? [el('div', { style: 'flex-basis:100%;font-size:12px;color:' + (p.last.error ? 'var(--bad)' : 'var(--mu)'), textContent: info })] : []));
+  }));
+}
+// каталог на iptv-org (публични списъци, обновявани от общността)
+const CAT = { 'Държави': [['bg', 'България'], ['cz', 'Чехия'], ['uk', 'Великобритания'], ['us', 'САЩ'], ['de', 'Германия'], ['fr', 'Франция'], ['es', 'Испания'], ['it', 'Италия'], ['ro', 'Румъния'], ['rs', 'Сърбия'], ['gr', 'Гърция'], ['tr', 'Турция'], ['ru', 'Русия'], ['ua', 'Украйна'], ['pl', 'Полша'], ['hu', 'Унгария'], ['at', 'Австрия'], ['nl', 'Нидерландия'], ['pt', 'Португалия'], ['hr', 'Хърватия'], ['mk', 'Северна Македония'], ['ca', 'Канада'], ['au', 'Австралия']].map(x => ['countries/' + x[0], x[1]]),
+  'Езици': [['bul', 'български'], ['eng', 'английски'], ['ces', 'чешки'], ['deu', 'немски'], ['fra', 'френски'], ['spa', 'испански'], ['ita', 'италиански'], ['ron', 'румънски'], ['srp', 'сръбски'], ['tur', 'турски'], ['rus', 'руски']].map(x => ['languages/' + x[0], 'Език: ' + x[1]]),
+  'Категории': [['news', 'Новини'], ['sports', 'Спорт'], ['movies', 'Филми'], ['series', 'Сериали'], ['music', 'Музика'], ['kids', 'Детски'], ['documentary', 'Документални'], ['entertainment', 'Забавление'], ['comedy', 'Комедия'], ['science', 'Наука'], ['travel', 'Пътувания'], ['cooking', 'Кулинарни'], ['culture', 'Култура'], ['education', 'Образование'], ['general', 'Общи'], ['religious', 'Религиозни'], ['weather', 'Времето']].map(x => ['categories/' + x[0], 'Категория: ' + x[1]]) };
+function fillCat() {
+  const sel = $('#catSel'); if (sel.options.length) return;
+  for (const [g, items] of Object.entries(CAT)) { const og = el('optgroup', { label: g }); for (const [v, l] of items) og.append(el('option', { value: v, textContent: l })); sel.append(og); }
+}
+async function showAuto() { try { const d = await api('auto'); $('#autoInfo').textContent = d.hours > 0 ? 'Списъците с адрес се обновяват автоматично на всеки ' + d.hours + ' ч. (отметка „авто“). Новите канали се добавят, изчезналите се махат, любимите се запазват.' : 'Автоматичното обновяване е изключено (AUTO_UPDATE_HOURS=0).'; } catch (e) {} }
+let badSig = '';
+async function syncBad() {
+  try { const m = await api('bad'), sig = JSON.stringify(m); if (sig === badSig) return; badSig = sig; S.channels.forEach(c => { c.bad = m[c.url] || ''; }); render(); } catch (e) {}
+}
+async function showHealth() {
+  clearTimeout(S.ht);
+  try {
+    const d = await api('health'), box = $('#healthInfo');
+    box.textContent = d.running ? 'Проверка на каналите: ' + d.done + ' / ' + d.total + ' · неработещи: ' + d.bad : d.on ? 'Каналите се проверяват автоматично във фонов режим (на всеки ' + d.days + ' дни). Неработещите са с червено „!“ — общо ' + d.badTotal + '.' : 'Автоматичната проверка е изключена (HEALTH_CHECK=0).';
+    if (d.running) { S.ht = setTimeout(showHealth, 4000); syncBad(); }
+  } catch (e) {}
+}
+$('#healthRun').onclick = async () => { await api('health/run', { method: 'POST' }); setTimeout(showHealth, 800); };
+setInterval(syncBad, 60000);
+$('#catAdd').onclick = async () => {
+  const sel = $('#catSel'), msg = $('#msg'), btn = $('#catAdd'), v = sel.value, url = 'https://iptv-org.github.io/iptv/' + v + '.m3u';
+  msg.style.color = ''; msg.textContent = '';
+  if (S.playlists.some(p => p.url === url)) { msg.style.color = 'var(--mu)'; msg.textContent = 'Вече си абониран за този списък.'; return; }
+  btn.disabled = true; btn.textContent = 'Зареждане…';
+  try { const r = await api('playlists', { method: 'POST', body: { name: 'iptv-org · ' + sel.selectedOptions[0].textContent, url } }); msg.style.color = 'var(--mu)'; msg.textContent = 'Добавени ' + r.n + ' канала. Ще се обновява автоматично.'; await load(); renderPl(); }
+  catch (e) { msg.textContent = e.message; }
+  btn.disabled = false; btn.textContent = 'Абонирай';
+};
+$('#autoRun').onclick = async () => { await api('auto/run', { method: 'POST' }); const m = $('#msg'); m.style.color = 'var(--mu)'; m.textContent = 'Обновявам всички списъци във фонов режим…'; setTimeout(async () => { await load(); renderPl(); }, 8000); };
+$('#rmReset').onclick = async () => { await api('removed/clear', { method: 'POST' }); const m = $('#msg'); m.style.color = 'var(--mu)'; m.textContent = 'Махнатите канали ще се върнат при следващото обновяване на списъците.'; };
+$('#bPl').onclick = () => { $('#msg').textContent = ''; fillCat(); $('#sortSel').value = (S.cfg && S.cfg.sort) || 'orig'; $('#fix43Sel').value = S.fix43 || ''; renderPl(); $('#dPl').showModal(); pollEpg(); showAuto(); showHealth(); };
+$('#plClose').onclick = () => $('#dPl').close();
+$('#epgRef').onclick = async () => { await api('epg/refresh', { method: 'POST' }); setTimeout(pollEpg, 800); };
+$('#plAdd').onclick = async () => {
+  const btn = $('#plAdd'), msg = $('#msg'); msg.textContent = ''; msg.style.color = '';
+  try {
+    const files = [...$('#plFile').files], url = $('#plUrl').value.trim(), epg = $('#plEpg').value.trim(), name = $('#plName').value.trim();
+    if (!files.length && !url) throw new Error('Въведи адрес или избери файл(ове).');
+    btn.disabled = true; let n = 0, sk = 0;
+    const jobs = files.length ? files : [null];
+    for (const [i, f] of jobs.entries()) {
+      btn.textContent = 'Зареждане… ' + (i + 1) + '/' + jobs.length;
+      const body = { epg };
+      if (f) { body.content = await f.text(); body.name = (files.length === 1 && name) || f.name.replace(/\.m3u8?$/i, ''); } else { body.url = url; body.name = name; }
+      const r = await api('playlists', { method: 'POST', body }); n += r.n; sk += r.skipped;
+    }
+    $('#plName').value = $('#plUrl').value = $('#plFile').value = $('#plEpg').value = '';
+    msg.style.color = 'var(--mu)'; msg.textContent = 'Добавени ' + n + ' канала' + (sk ? ' (пропуснати ' + sk + ' дубликата)' : '') + '.';
+    await load(); renderPl();
+  } catch (e) { msg.textContent = e.message; }
+  btn.disabled = false; btn.textContent = 'Добави плейлист';
+};
+
+// Клавиатура: ↑/↓ превключват каналите, Del трие, Insert добавя в любими, +/- звук, Space пауза
+function osd(t) { const o = $('#osd'); o.textContent = t; o.classList.add('on'); clearTimeout(S.ot); S.ot = setTimeout(() => o.classList.remove('on'), 1500); }
+document.addEventListener('keydown', async e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  const t = e.target, tag = t && t.tagName, k = e.key, v = $('#v');
+  const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && !['checkbox', 'button', 'file'].includes(t.type));
+  if (typing && !(t.id === 'q' && (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter'))) return;
+  const cur = S.sel || S.cur;
+  if (k === 'ArrowDown') { e.preventDefault(); move(1); }
+  else if (k === 'ArrowUp') { e.preventDefault(); move(-1); }
+  else if (k === 'PageDown') { e.preventDefault(); move(10, false); }
+  else if (k === 'PageUp') { e.preventDefault(); move(-10, false); }
+  else if (k === 'Home' && !typing) { e.preventDefault(); const l = S.list || []; if (l.length) { setSel(l[0]); clearTimeout(S.zt); S.zt = setTimeout(() => play(l[0]), 450); } }
+  else if (k === 'End' && !typing) { e.preventDefault(); const l = S.list || []; if (l.length) { setSel(l[l.length - 1]); clearTimeout(S.zt); S.zt = setTimeout(() => play(l[l.length - 1]), 450); } }
+  else if (k === 'Enter' && tag !== 'BUTTON' && tag !== 'SUMMARY') { if (S.sel) { e.preventDefault(); clearTimeout(S.zt); play(S.sel); } }
+  else if (k === 'Delete') { if (cur) { e.preventDefault(); clearTimeout(S.zt); if (await removeCh(cur)) osd('Каналът е премахнат'); } }
+  else if (k === 'Insert') { if (cur) { e.preventDefault(); const on = await toggleFav(cur); osd((on ? '★ Добавен в любими: ' : '☆ Махнат от любими: ') + cur.name); } }
+  else if (k === '+' || k === '=') { e.preventDefault(); v.muted = false; v.volume = Math.min(1, Math.round((v.volume + 0.1) * 10) / 10); osd('Звук ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === '-' || k === '_') { e.preventDefault(); v.volume = Math.max(0, Math.round((v.volume - 0.1) * 10) / 10); osd('Звук ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'm' || k === 'M') { v.muted = !v.muted; osd(v.muted ? '🔇 Без звук' : 'Звук ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'a' || k === 'A') { cycleFit(); }
+  else if (k === 'f' || k === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else v.requestFullscreen && v.requestFullscreen(); }
+  else if (k === ' ') { e.preventDefault(); if (v.paused) { v.play().catch(() => {}); osd('▶ Пуска'); } else { v.pause(); osd('❚❚ Пауза'); } }
+});
+
+// ---- Формат на картата (4:3 / 16:9) ----
+const FITS = [['', 'Авто (оригинален формат)'], ['fill', 'Разтегнато до 16:9'], ['cover', 'Увеличено (изрязва краищата)']];
+try { S.fix43 = localStorage.getItem('fix43') || ''; } catch (e) { S.fix43 = ''; }
+function applyFit(m) {
+  const v = $('#v'); v.classList.remove('fit-fill', 'fit-cover'); if (m) v.classList.add('fit-' + m);
+  const b = $('#fitBtn'); if (b) b.textContent = 'Формат: ' + (FITS.find(f => f[0] === m) || FITS[0])[1].split(' (')[0];
+}
+function autoFit() {   // каналите в 4:3 без избран формат следват общата настройка
+  const c = S.cur, v = $('#v'); if (!c || c.radio || c.aspect || !S.fix43 || !v.videoHeight) return;
+  v.classList.remove('fit-fill', 'fit-cover');
+  const b = $('#fitBtn'), wide = v.videoWidth / v.videoHeight >= 1.5;
+  if (!wide) v.classList.add('fit-' + S.fix43);
+  if (b) b.textContent = 'Формат: ' + (wide ? 'Авто' : (FITS.find(f => f[0] === S.fix43) || FITS[0])[1].split(' (')[0] + ' (общо)');
+}
+function cycleFit() {
+  const c = S.cur; if (!c || c.radio) return;
+  const v = $('#v'), cur = v.classList.contains('fit-fill') ? 'fill' : v.classList.contains('fit-cover') ? 'cover' : '';   // от действащия режим
+  const n = FITS[(FITS.findIndex(f => f[0] === cur) + 1) % FITS.length][0];
+  S.channels.forEach(x => { if (x.url === c.url) x.aspect = n; }); c.aspect = n; applyFit(n);
+  osd('Формат: ' + FITS.find(f => f[0] === n)[1]);
+  if (c.id !== 'prev') api('channels/' + c.id, { method: 'PATCH', body: { aspect: n } }).catch(() => {});
+}
+$('#v').addEventListener('loadedmetadata', autoFit); $('#v').addEventListener('resize', autoFit);
+// ---- Радио ----
+function radioUi(c) {
+  clearInterval(S.npT); const vw = $('#vw'); vw.classList.toggle('radio', !!c.radio); $('#raNow').textContent = '';
+  if (!c.radio) return;
+  const img = $('#raImg'); img.style.display = c.logo ? '' : 'none'; img.onerror = () => { img.style.display = 'none'; }; img.src = c.logo || '';
+  $('#raName').textContent = c.name; $('#raMeta').textContent = c.meta || c.group || '';
+  const poll = async () => { if (S.cur !== c) return; try { const d = await api('radio/now?url=' + encodeURIComponent(c.url)); if (S.cur === c) $('#raNow').textContent = d.title ? '♪ ' + d.title : ''; } catch (e) {} };
+  setTimeout(poll, 3000); S.npT = setInterval(poll, 30000);
+}
+const RCC = [['BG', 'България'], ['RO', 'Румъния'], ['RS', 'Сърбия'], ['GR', 'Гърция'], ['TR', 'Турция'], ['MK', 'Северна Македония'], ['HR', 'Хърватия'], ['DE', 'Германия'], ['AT', 'Австрия'], ['CZ', 'Чехия'], ['PL', 'Полша'], ['HU', 'Унгария'], ['RU', 'Русия'], ['UA', 'Украйна'], ['GB', 'Великобритания'], ['US', 'САЩ'], ['FR', 'Франция'], ['ES', 'Испания'], ['IT', 'Италия'], ['NL', 'Нидерландия'], ['', 'Всички държави']];
+const RTAG = [['', 'Всички жанрове'], ['pop', 'Поп'], ['rock', 'Рок'], ['news', 'Новини'], ['folk', 'Фолклор'], ['dance', 'Денс'], ['jazz', 'Джаз'], ['classical', 'Класика'], ['hits', 'Хитове'], ['talk', 'Разговорно'], ['electronic', 'Електронна'], ['oldies', 'Ретро'], ['metal', 'Метъл'], ['chillout', 'Релакс'], ['sport', 'Спорт']];
+async function radioSearch() {
+  const info = $('#rdInfo'); info.style.color = ''; info.textContent = 'Търся…'; S.rdRes = [];
+  try {
+    S.rdRes = await api('radio/search?name=' + encodeURIComponent($('#rdQ').value.trim()) + '&cc=' + $('#rdCc').value + '&tag=' + encodeURIComponent($('#rdTag').value) + '&limit=80');
+    info.textContent = S.rdRes.length ? S.rdRes.length + ' радиа (най-слушаните първо).' : 'Няма резултати.';
+  } catch (e) { info.style.color = 'var(--bad)'; info.textContent = e.message; }
+  drawRadio();
+}
+function drawRadio() {
+  const have = new Set(S.channels.filter(c => c.radio).map(c => c.url));
+  $('#rdList').replaceChildren(...(S.rdRes || []).map(x => el('div', { className: 'pl' },
+    el('span', { textContent: x.name, title: x.url }),
+    el('span', { style: 'font-size:12px;color:var(--mu)', textContent: [x.country, (x.tags || '').split(',').slice(0, 2).join(', '), x.bitrate ? x.bitrate + ' kbps' : ''].filter(Boolean).join(' · ') }),
+    el('button', { textContent: '▶', title: 'Чуй', onclick: () => play({ id: 'prev', name: x.name, url: x.url, logo: x.logo, radio: true, meta: [x.country, x.tags].filter(Boolean).join(' · ') }) }),
+    el('button', { textContent: have.has(x.url) ? '✓ Добавено' : '+ Добави', disabled: have.has(x.url), onclick: async () => { await api('radio/add', { method: 'POST', body: x }); await load(); drawRadio(); } }))));
+}
+$('#bRad').onclick = () => {
+  const cc = $('#rdCc'), tg = $('#rdTag');
+  if (!cc.options.length) { RCC.forEach(([v, l]) => cc.append(el('option', { value: v, textContent: l }))); RTAG.forEach(([v, l]) => tg.append(el('option', { value: v, textContent: l }))); cc.value = 'BG'; }
+  $('#dRad').showModal(); if (!S.rdRes) radioSearch();
+};
+$('#rdGo').onclick = radioSearch; $('#rdQ').onkeydown = e => { if (e.key === 'Enter') radioSearch(); };
+$('#rdTop').onclick = async () => { const r = await api('radio/add', { method: 'POST', body: { stations: S.rdRes || [] } }); await load(); drawRadio(); $('#rdInfo').textContent = 'Добавени ' + r.n + ' радиа.'; };
+$('#rdClose').onclick = () => $('#dRad').close();
+
+// ---- Неработещи канали ----
+async function refreshBad() { S.badList = await api('bad/list'); S.badShow = 100; drawBad(); }
+function drawBad() {
+  const q = $('#badQ').value.toLowerCase(), all = S.badList || [], list = all.filter(x => !q || x.name.toLowerCase().includes(q) || (x.bad || '').toLowerCase().includes(q));
+  $('#badList').replaceChildren(...(list.length ? list.slice(0, S.badShow).map(x => el('div', { className: 'pl' },
+    el('span', { textContent: x.name, title: x.url + (x.fails ? '\nНеуспешни проверки подред: ' + x.fails : '') }),
+    el('span', { style: 'color:var(--bad);font-size:12px', textContent: x.bad }),
+    el('button', { textContent: 'Провери', onclick: () => badAct('recheck', [x.url]) }),
+    el('button', { textContent: 'Работи', title: 'Маркирай като работещ', onclick: () => badAct('clear', [x.url]) }),
+    el('button', { textContent: 'Премахни', style: 'color:var(--bad)', onclick: () => badAct('remove', [x.url]) }))) : [el('div', { className: 'empty', textContent: all.length ? 'Няма съвпадения.' : 'Няма неработещи канали.' })]));
+  $('#badMore').style.display = list.length > S.badShow ? '' : 'none'; $('#badMore').textContent = 'Покажи още (' + (list.length - S.badShow) + ')';
+}
+async function badAct(action, urls, all) {
+  if (action === 'remove' && all && !confirm('Да премахна ли ВСИЧКИ неработещи канали от списъците? (Можеш да ги върнеш от Плейлисти → „Върни премахнатите канали“.)')) return;
+  await api('bad/action', { method: 'POST', body: { action, urls, all } });
+  if (action === 'recheck') { setTimeout(pollBad, 800); return; }
+  await load(); await refreshBad();
+}
+async function pollBad() {
+  clearTimeout(S.bt); if (!$('#dBad').open) return;
+  try {
+    const d = await api('health');
+    $('#badHealth').textContent = d.running ? 'Проверка: ' + d.done + ' / ' + d.total + ' · намерени неработещи: ' + d.bad : 'Проверката е свободна. Неработещи общо: ' + d.badTotal + '.';
+    if (S.badRunning && !d.running) { await load(); await refreshBad(); }
+    S.badRunning = d.running; if (d.running) S.bt = setTimeout(pollBad, 3000);
+  } catch (e) {}
+}
+$('#bBad').onclick = async () => {
+  try { const c = await api('settings'); S.cfg = c; $('#sOn').checked = c.healthOn; $('#sDeep').checked = c.deep; $('#sConc').value = c.conc; $('#sDays').value = c.days; $('#sRem').value = c.autoRemove; } catch (e) {}
+  await refreshBad(); $('#dBad').showModal(); S.badRunning = false; pollBad();
+};
+$('#sSave').onclick = async () => { S.cfg = await api('settings', { method: 'POST', body: { healthOn: $('#sOn').checked, deep: $('#sDeep').checked, conc: +$('#sConc').value, days: +$('#sDays').value, autoRemove: +$('#sRem').value } }); const b = $('#sSave'); b.textContent = 'Запазено ✓'; setTimeout(() => b.textContent = 'Запази', 1500); };
+$('#bdAll').onclick = async () => { await api('health/run', { method: 'POST' }); setTimeout(pollBad, 800); };
+$('#bdRe').onclick = () => badAct('recheck', undefined, true);
+$('#bdClr').onclick = () => badAct('clear', undefined, true);
+$('#bdRm').onclick = () => badAct('remove', undefined, true);
+$('#badQ').oninput = () => { S.badShow = 100; drawBad(); };
+$('#badMore').onclick = () => { S.badShow += 200; drawBad(); };
+$('#bdClose').onclick = () => $('#dBad').close();
+// ---- Подредба на любимите ----
+function drawFav() {
+  const box = $('#favList');
+  box.replaceChildren(...S.favItems.map((x, i) => {
+    const row = el('div', { className: 'pl', draggable: true, style: 'cursor:grab' },
+      el('span', { textContent: (i + 1) + '. ' + x.name, title: x.name }),
+      el('button', { textContent: '⤒', title: 'Най-горе', onclick: () => favMove(i, 0) }),
+      el('button', { textContent: '▲', onclick: () => favMove(i, i - 1) }),
+      el('button', { textContent: '▼', onclick: () => favMove(i, i + 1) }),
+      el('button', { textContent: '✕', title: 'Махни от любими', onclick: async () => { const c = S.channels.find(z => z.url === x.url); if (c) await toggleFav(c); S.favItems.splice(i, 1); drawFav(); } }));
+    row.ondragstart = e => { S.dragI = i; e.dataTransfer.effectAllowed = 'move'; };
+    row.ondragover = e => e.preventDefault();
+    row.ondrop = e => { e.preventDefault(); favMove(S.dragI, i); };
+    return row;
+  }));
+  if (!S.favItems.length) box.replaceChildren(el('div', { className: 'empty', textContent: 'Още няма любими канали.' }));
+}
+async function favMove(from, to) {
+  if (from == null || to < 0 || to >= S.favItems.length || from === to) return;
+  const [x] = S.favItems.splice(from, 1); S.favItems.splice(to, 0, x); drawFav();
+  S.favOrder = S.favItems.map(i => i.url); favIdxRebuild();
+  await api('favorites/order', { method: 'POST', body: { urls: S.favOrder } }); render();
+}
+$('#bFavOrd').onclick = async () => { S.favItems = await api('favorites'); drawFav(); $('#dFav').showModal(); };
+$('#fvClose').onclick = () => $('#dFav').close();
+$('#fix43Sel').onchange = e => { S.fix43 = e.target.value; try { localStorage.setItem('fix43', S.fix43); } catch (x) {} applyFit(S.cur && S.cur.aspect || ''); autoFit(); };
+$('#sortSel').onchange = async e => { await api('settings', { method: 'POST', body: { sort: e.target.value } }); await load(); };
+
+// Споделяне към VLC / Kodi
+const urlRow = (label, url) => {
+  const inp = el('input', { value: url, readOnly: true, onclick() { this.select(); } });
+  const btn = el('button', { textContent: 'Копирай', style: 'white-space:nowrap', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch (e) { inp.select(); document.execCommand('copy'); } btn.textContent = 'Копирано ✓'; setTimeout(() => btn.textContent = 'Копирай', 1500); } });
+  return el('div', { style: 'margin:6px 0' }, ...(label ? [el('div', { style: 'font-size:13px;margin-bottom:3px', textContent: label })] : []), el('div', { className: 'row' }, inp, btn));
+};
+async function openShare() {
+  let base = location.origin; try { const d = await api('share'); if (d.base) base = d.base; } catch (e) {}
+  const local = /\/\/(localhost|127\.|\[::1\])/.test(base), note = (t, c) => el('div', { style: 'font-size:12px;color:' + (c || 'var(--mu)') + ';margin:6px 0', textContent: t });
+  const plSel = el('select'), grSel = el('select'), plOut = el('div'), grOut = el('div');
+  S.playlists.forEach(p => plSel.append(el('option', { value: p.id, textContent: p.name })));
+  [...new Set(S.channels.map(c => c.group).filter(Boolean))].sort((a, b) => a.localeCompare(b)).forEach(g => grSel.append(el('option', { value: g, textContent: g })));
+  const updPl = () => plOut.replaceChildren(plSel.value ? urlRow('', base + '/playlist/p/' + plSel.value + '.m3u') : el('span')), updGr = () => grOut.replaceChildren(grSel.value ? urlRow('', base + '/playlist/group.m3u?group=' + encodeURIComponent(grSel.value)) : el('span'));
+  plSel.onchange = updPl; grSel.onchange = updGr; updPl(); updGr();
+  const rf = el('input', { type: 'file', accept: '.json', style: 'display:none', onchange: async e => {
+    const f = e.target.files[0]; if (!f || !confirm('Това ще замени всички текущи списъци и канали с тези от копието. Продължаваш ли?')) return;
+    try { const r = await api('restore', { method: 'POST', body: JSON.parse(await f.text()) }); await load(); alert('Възстановени: ' + r.channels + ' канала в ' + r.playlists + ' списъка.'); } catch (err) { alert('Грешка: ' + err.message); }
+  } });
+  $('#shBody').replaceChildren(
+    note('Адресите работят във VLC (Медия → Отваряне на мрежов поток) и в Kodi (PVR IPTV Simple Client → M3U адрес и XMLTV адрес). Съдържанието се генерира при всяко отваряне, така че при добавяне или махане на любим канал списъкът се променя сам. Kodi и VLC го презареждат по свой график или при рестарт.'),
+    ...(local ? [note('Отвори приложението от IP адреса на този компютър (напр. http://192.168.1.10:8070) или задай PUBLIC_URL в docker-compose.yml — иначе другите устройства няма да достигнат „localhost“.', 'var(--bad)')] : []),
+    urlRow('★ Любими (динамичен списък)', base + '/playlist/favorites.m3u'),
+    urlRow('Всички работещи канали (без „!“)', base + '/playlist/all.m3u'),
+    urlRow('Програма за Kodi (XMLTV) — на любимите', base + '/epg.xml?list=favorites'),
+    urlRow('Програма за Kodi (XMLTV) — на всички канали', base + '/epg.xml'),
+    el('div', { style: 'font-size:13px;margin:10px 0 3px', textContent: 'По списък' }), plSel, plOut,
+    el('div', { style: 'font-size:13px;margin:10px 0 3px', textContent: 'По група' }), grSel, grOut,
+    note('Прехвърляне на всичко (списъци, любими, настройки) към друго устройство с това приложение:'),
+    el('div', { className: 'row' }, el('button', { textContent: 'Свали резервно копие', onclick: () => { location.href = '/api/backup'; } }), el('button', { textContent: 'Възстанови от копие', onclick: () => rf.click() }), rf));
+  $('#dSh').showModal();
+}
+$('#bSh').onclick = openShare;
+$('#shClose').onclick = () => $('#dSh').close();
+
+// Ръчно добавяне на канал
+$('#bCh').onclick = () => { $('#msg2').textContent = ''; $('#dCh').showModal(); };
+$('#cClose').onclick = () => $('#dCh').close();
+$('#cAdd').onclick = async () => {
+  try {
+    await api('channels', { method: 'POST', body: { name: $('#cName').value.trim(), url: $('#cUrl').value.trim(), logo: $('#cLogo').value.trim(), group: $('#cGroup').value.trim() } });
+    ['#cName', '#cUrl', '#cLogo', '#cGroup'].forEach(s => $(s).value = '');
+    $('#dCh').close(); await load();
+  } catch (e) { $('#msg2').textContent = e.message; }
+};
+load();
+</script>
+</body>
+</html>

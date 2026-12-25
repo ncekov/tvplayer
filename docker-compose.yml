@@ -1,0 +1,22 @@
+services:
+  tvplayer:
+    build: .
+    container_name: tvplayer
+    ports:
+      - "8070:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      # EPG (XMLTV) адреси, разделени със запетая, напр.:
+      # EPG_URLS: "https://example.com/bg.xml.gz,https://example.com/other.xml"
+      # на колко часа се обновяват автоматично списъците с адрес (0 = изключено)
+      AUTO_UPDATE_HOURS: "24"
+      # проверка кои канали работят (червено „!“): 1 = включена, 0 = изключена
+      HEALTH_CHECK: "1"
+      HEALTH_CONCURRENCY: "8"
+      # адрес, по който другите устройства виждат приложението (за адресите в споделените списъци), напр. http://192.168.1.10:8070
+      PUBLIC_URL: ""
+      # часови пояс за XMLTV файлове, чиито часове са БЕЗ отместване (напр. Europe/Sofia); оставете празно, ако имат +0200/+0000
+      EPG_DEFAULT_TZ: ""
+      EPG_URLS: "https://tv.dir.bg/programa"
+    restart: unless-stopped
